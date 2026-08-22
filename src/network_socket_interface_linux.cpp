@@ -99,15 +99,17 @@ bool UDPSocketInterfaceLinux::CloseSocket() {
 
   recv_thread_exit_flag_ = true;
 
-  if (com_sockfd_ != -1) {
-    close(com_sockfd_);
-    com_sockfd_ = -1;
-  }
-
+  // Join before closing com_sockfd_ - the recv thread can still be inside FD_SET/pselect
+  // on it when this runs; see SerialInterfaceLinux::Close()'s identical fix for why.
   if ((recv_thread_ != nullptr) && recv_thread_->joinable()) {
     recv_thread_->join();
     delete recv_thread_;
     recv_thread_ = nullptr;
+  }
+
+  if (com_sockfd_ != -1) {
+    close(com_sockfd_);
+    com_sockfd_ = -1;
   }
 
   is_cmd_created_ = false;
@@ -336,6 +338,14 @@ bool TCPSocketInterfaceLinux::CloseSocket() {
 
   recv_thread_exit_flag_ = true;
 
+  // Join before closing either socket - the recv thread can still be inside FD_SET/pselect
+  // on com_sockfd_ or listend_client_sockfd_ when this runs; see SerialInterfaceLinux::Close().
+  if ((recv_thread_ != nullptr) && recv_thread_->joinable()) {
+    recv_thread_->join();
+    delete recv_thread_;
+    recv_thread_ = nullptr;
+  }
+
   if (com_sockfd_ != -1) {
     close(com_sockfd_);
     com_sockfd_ = -1;
@@ -344,12 +354,6 @@ bool TCPSocketInterfaceLinux::CloseSocket() {
   if (listend_client_sockfd_ != -1) {
     close(listend_client_sockfd_);
     listend_client_sockfd_ = -1;
-  }
-
-  if ((recv_thread_ != nullptr) && recv_thread_->joinable()) {
-    recv_thread_->join();
-    delete recv_thread_;
-    recv_thread_ = nullptr;
   }
 
   is_cmd_created_ = false;

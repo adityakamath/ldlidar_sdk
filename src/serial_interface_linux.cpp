@@ -103,15 +103,18 @@ bool SerialInterfaceLinux::Close() {
 
   rx_thread_exit_flag_ = true;
 
-  if (com_handle_ != -1) {
-    close(com_handle_);
-    com_handle_ = -1;
-  }
-
+  // Join before closing com_handle_ - RxThreadProc only checks the exit flag between
+  // ReadFromIO() calls, so it can still be inside FD_SET/pselect on com_handle_ when this
+  // runs; closing (and -1'ing) the fd out from under it races a FD_SET(-1, ...) glibc abort.
   if ((rx_thread_ != nullptr) && rx_thread_->joinable()) {
     rx_thread_->join();
     delete rx_thread_;
     rx_thread_ = nullptr;
+  }
+
+  if (com_handle_ != -1) {
+    close(com_handle_);
+    com_handle_ = -1;
   }
 
   is_cmd_opened_ = false;
