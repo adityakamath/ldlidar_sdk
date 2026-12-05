@@ -113,6 +113,8 @@ bool SerialInterfaceLinux::Close() {
   }
 
   if (com_handle_ != -1) {
+    // Closing right after reading makes a CP2102 time out on its purge request (5 s); let it settle.
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
     close(com_handle_);
     com_handle_ = -1;
   }
